@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Alex - AI Trader</title>
+    <script src="https://s3.tradingview.com/tv.js"></script>
+    
+    <!-- PWA MANIFEST CODE (Makes it act like a real app) -->
+    <link rel="manifest" href='data:application/manifest+json,{"name":"Alex AI Trader","short_name":"Alex","start_url":"./","display":"standalone","background_color":"#0a0e17","theme_color":"#131722","icons":[{"src":"https://cdn-icons-png.flaticon.com/512/2933/2933245.png","sizes":"512x512","type":"image/png"}]}'>
+    <meta name="theme-color" content="#131722">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <style>
+        :root {
+            --bg: #0a0e17; --panel: #131722; --border: #2a2e39; --text: #d1d4dc;
+            --muted: #787b86; --blue: #2962ff; --green: #089981; --red: #f23645; --yellow: #f0a500;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, sans-serif; }
+        html, body { background: var(--bg); color: var(--text); height: 100%; overflow: hidden; }
+        
+        #auth-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100dvh; background: linear-gradient(135deg, #0a0e17 0%, #131722 100%); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 99999; padding: 20px; }
+        .auth-box { background: var(--panel); border: 1px solid var(--border); padding: 30px 20px; border-radius: 15px; width: 100%; max-width: 400px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .auth-logo { font-size: 2.5rem; color: var(--blue); margin-bottom: 10px; }
+        .auth-title { font-size: 1.5rem; font-weight: bold; margin-bottom: 5px; }
+        .auth-subtitle { color: var(--muted); font-size: 0.9rem; margin-bottom: 25px; }
+        .auth-tabs { display: flex; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+        .auth-tab { flex: 1; padding: 10px; background: none; border: none; color: var(--muted); font-weight: bold; cursor: pointer; border-bottom: 2px solid transparent; }
+        .auth-tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+        .auth-input { width: 100%; padding: 12px; margin-bottom: 15px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: white; outline: none; }
+        .auth-btn { width: 100%; padding: 14px; background: var(--blue); color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 1rem; cursor: pointer; }
+        .auth-footer { margin-top: 20px; font-size: 0.75rem; color: var(--muted); }
+
+        #app-screen { display: none; flex-direction: column; height: 100dvh; width: 100%; }
+        header { background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+        .top-bar { padding: 10px 15px; display: flex; justify-content: space-between; align-items: center; }
+        .logo { font-weight: bold; font-size: 1.2rem; display: flex; align-items: center; gap: 8px; }
+        .logo-icon { color: var(--blue); }
+        .status-dot { height: 8px; width: 8px; background: var(--green); border-radius: 50%; display: inline-block; box-shadow: 0 0 8px var(--green); }
+        .logout-btn { background: transparent; border: 1px solid var(--red); color: var(--red); padding: 4px 8px; border-radius: 5px; font-size: 0.75rem; cursor: pointer; }
+
+        .main-tabs { display: flex; border-bottom: 1px solid var(--border); }
+        .tab-btn { flex: 1; background: none; border: none; color: var(--muted); padding: 12px; font-weight: bold; cursor: pointer; border-bottom: 2px solid transparent; }
+        .tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+        .ticker-wrap { width: 100%; overflow: hidden; background: #000; padding: 5px 0; border-top: 1px solid var(--border); }
+        .ticker { display: flex; white-space: nowrap; animation: ticker 25s linear infinite; gap: 20px; font-size: 0.8rem; font-family: monospace; }
+        @keyframes ticker { 0% { transform: translate3d(0, 0, 0); } 100% { transform: translate3d(-50%, 0, 0); } }
+        .ticker-item { display: flex; gap: 5px; }
+        .ticker-symbol { color: var(--muted); }
+        .up { color: var(--green); } .down { color: var(--red); }
+
+        .asset-switcher { display: flex; gap: 10px; padding: 8px 15px; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0; }
+        .asset-btn { background: var(--bg); color: var(--muted); border: 1px solid var(--border); padding: 6px 12px; border-radius: 5px; font-size: 0.8rem; font-weight: bold; cursor: pointer; white-space: nowrap; }
+        .asset-btn.active { background: var(--blue); color: white; border-color: var(--blue); }
+
+        .main-content { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
+        #chart-tab { display: flex; flex-direction: column; height: 100%; position: relative; }
+        
+        #chart-wrapper { position: relative; height: 350px; width: 100%; flex-shrink: 0; }
+        #tv_chart_container { height: 100%; width: 100%; border-bottom: 1px solid var(--border); background: var(--panel); }
+        
+        .fullscreen-btn { position: absolute; top: 40px; right: 10px; z-index: 100; background: rgba(19, 23, 34, 0.8); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 1rem; }
+
+        #news-tab { display: none; flex-direction: column; padding: 15px; gap: 15px; }
+        .sub-tabs { display: flex; gap: 10px; margin-bottom: 5px; }
+        .sub-tab-btn { flex: 1; padding: 10px; border-radius: 25px; background: var(--panel); color: var(--muted); border: 1px solid var(--border); cursor: pointer; font-weight: bold; font-size: 0.85rem; }
+        .sub-tab-btn.active { background: var(--blue); color: white; border-color: var(--blue); }
+
+        .live-indicator { font-size: 0.75rem; color: var(--green); text-align: center; margin-bottom: 5px; display: flex; justify-content: center; align-items: center; gap: 5px; }
+        .pulse-dot { width: 6px; height: 6px; background: var(--green); border-radius: 50%; animation: pulse 1.5s infinite; }
+
+        .day-section { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 15px; }
+        .day-header { background: #1e222d; padding: 10px 15px; font-weight: bold; color: var(--blue); font-size: 1rem; border-bottom: 1px solid var(--border); text-transform: uppercase; }
+        .news-card { padding: 12px 15px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: flex-start; }
+        .news-card:last-child { border-bottom: none; }
+        .news-time { font-size: 0.8rem; color: var(--muted); min-width: 70px; font-family: monospace; padding-top: 2px; }
+        .impact-indicator { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; }
+        .impact-high { background-color: var(--red); box-shadow: 0 0 6px var(--red); }
+        .impact-medium { background-color: var(--yellow); }
+        .impact-low { background-color: var(--muted); }
+        .news-content { flex: 1; }
+        .news-title { font-weight: bold; font-size: 0.9rem; margin-bottom: 5px; line-height: 1.3; color: var(--text); }
+        .news-meta { font-size: 0.75rem; color: var(--muted); display: flex; gap: 15px; margin-top: 5px; }
+        .news-currency { font-weight: bold; color: var(--blue); min-width: 35px; display: inline-block; }
+        a.news-link { color: var(--text); text-decoration: none; }
+
+        #chat-container { height: 180px; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border); background: var(--bg); flex-shrink: 0; }
+        .message { max-width: 90%; padding: 12px 16px; border-radius: 12px; line-height: 1.5; font-size: 0.9rem; white-space: pre-wrap; }
+        .user-msg { background: var(--blue); color: white; align-self: flex-end; border-bottom-right-radius: 2px; }
+        .ai-msg { background: #1e222d; align-self: flex-start; border-bottom-left-radius: 2px; border: 1px solid var(--border); }
+
+        #input-area { padding: 10px 15px; background: var(--panel); border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: center; flex-shrink: 0; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+        input { flex: 1; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: white; font-size: 0.95rem; outline: none; }
+        .send-btn { background: var(--blue); color: white; border: none; padding: 0 15px; height: 42px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .voice-btn { background: var(--muted); color: white; border: none; padding: 0 12px; height: 42px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .voice-btn.on { background: var(--green); }
+        .mic-btn { background: var(--green); color: white; border: none; padding: 0 12px; height: 42px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 1.2rem; }
+        .mic-btn.listening { background: var(--red); animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div id="auth-screen">
+        <div class="auth-box">
+            <div class="auth-logo">⚡</div>
+            <div class="auth-title">ALEX AI TRADER</div>
+            <div class="auth-subtitle">Your Elite AI Trading Brother.<br>Analyze. Execute. Succeed.</div>
+            <div class="auth-tabs">
+                <button class="auth-tab active" onclick="switchAuthTab('login')">Login</button>
+                <button class="auth-tab" onclick="switchAuthTab('signup')">Sign Up</button>
+            </div>
+            <input type="email" id="auth-email" class="auth-input" placeholder="Email Address" required>
+            <input type="password" id="auth-pass" class="auth-input" placeholder="Password" required>
+            <button class="auth-btn" onclick="handleAuth()">Access Terminal</button>
+            <div class="auth-footer">Secure encrypted connection. Real-time market access.</div>
+        </div>
+    </div>
+
+    <div id="app-screen">
+        <header>
+            <div class="top-bar">
+                <div class="logo"><span class="logo-icon">⚡</span> ALEX</div>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <div><span class="status-dot"></span> <span style="font-size:0.8rem; color:var(--muted);">LIVE</span></div>
+                    <button class="logout-btn" onclick="logout()">Logout</button>
+                </div>
+            </div>
+            
+            <div class="main-tabs">
+                <button class="tab-btn active" onclick="switchMainTab('chart', this)">📈 CHART</button>
+                <button class="tab-btn" onclick="switchMainTab('news', this)">📰 NEWS & CALENDAR</button>
+            </div>
+
+            <div class="ticker-wrap"><div class="ticker" id="ticker-content"><div class="ticker-item">Loading...</div></div></div>
+            
+            <div class="asset-switcher" id="asset-switcher">
+                <button class="asset-btn active" onclick="loadChart('OANDA:XAUUSD', this)">GOLD</button>
+                <button class="asset-btn" onclick="loadChart('OANDA:XAGUSD', this)">SILVER</button>
+                <button class="asset-btn" onclick="loadChart('BINANCE:BTCUSDT', this)">BITCOIN</button>
+                <button class="asset-btn" onclick="loadChart('BINANCE:ETHUSDT', this)">ETHEREUM</button>
+                <button class="asset-btn" onclick="loadChart('TVC:USOIL', this)">OIL</button>
+                <button class="asset-btn" onclick="loadChart('OANDA:USDJPY', this)">USD/JPY</button>
+                <button class="asset-btn" onclick="loadChart('OANDA:NAS100USD', this)">NASDAQ</button>
+            </div>
+        </header>
+
+        <div class="main-content">
+            <div id="chart-tab">
+                <div id="chart-wrapper">
+                    <button class="fullscreen-btn" onclick="toggleFullscreen()">⛶</button>
+                    <div id="tv_chart_container"></div>
+                </div>
+            </div>
+
+            <div id="news-tab">
+                <div class="sub-tabs">
+                    <button class="sub-tab-btn active" onclick="switchNewsTab('ff', this)">📅 Forex Factory</button>
+                    <button class="sub-tab-btn" onclick="switchNewsTab('world', this)">🌍 World News</button>
+                </div>
+                <div class="live-indicator"><span class="pulse-dot"></span> Live Updates Active</div>
+                <div id="ff-calendar-container"><p style="color:var(--muted); text-align:center;">Loading calendar...</p></div>
+                <div id="world-news-container" style="display: none;"><p style="color:var(--muted); text-align:center;">Loading news...</p></div>
+            </div>
+        </div>
+        
+        <div id="chat-container">
+            <div class="message ai-msg">Welcome back! I read the live price of whichever chart you open. Ask me for a setup!</div>
+        </div>
+
+        <div id="input-area">
+            <input type="text" id="user-input" placeholder="Ask Alex..." onkeypress="handleKeyPress(event)">
+            <button class="mic-btn" id="mic-btn" onclick="startListening()">🎤</button>
+            <button class="voice-btn on" onclick="toggleVoice()" id="voice-toggle">🔊</button>
+            <button class="send-btn" onclick="sendMessage()">Send</button>
+        </div>
+    </div>
+
+    <script>
+        function switchAuthTab(type) {
+            document.querySelectorAll('.auth-tab').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+        }
+
+        function handleAuth() {
+            const email = document.getElementById('auth-email').value;
+            const pass = document.getElementById('auth-pass').value;
+            if(!email || !pass) { alert("Please enter email and password"); return; }
+            
+            localStorage.setItem('alex_auth', 'true');
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('app-screen').style.display = 'flex';
+            initApp();
+        }
+
+        function logout() {
+            localStorage.removeItem('alex_auth');
+            location.reload();
+        }
+
+        if (localStorage.getItem('alex_auth') === 'true') {
+            document.getElementById('auth-screen').style.display = 'none';
+            document.getElementById('app-screen').style.display = 'flex';
+            setTimeout(initApp, 100);
+        }
+
+        function toggleFullscreen() {
+            const elem = document.getElementById('chart-wrapper');
+            if (!document.fullscreenElement) { elem.requestFullscreen().catch(err => alert(`Error: ${err.message}`)); } 
+            else { document.exitFullscreen(); }
+        }
+
+        let voiceEnabled = true;
+        let tvWidget = null;
+        let availableVoices = [];
+        let activeChartSymbol = 'OANDA:XAUUSD';
+        let newsInterval = null;
+
+        function initApp() {
+            loadVoices();
+            fetchMarketData();
+            setTimeout(() => { initTradingView(activeChartSymbol); }, 500);
+            setInterval(fetchMarketData, 3000); // Live ticker every 3s
+        }
+
+        function loadVoices() { availableVoices = window.speechSynthesis.getVoices(); }
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+
+        function speak(text) {
+            if (!voiceEnabled) return;
+            window.speechSynthesis.cancel();
+            let cleanText = text.replace(/\|/g, ' ').replace(/[-]{2,}/g, ' ').replace(/\*/g, '').replace(/#/g, '').replace(/\s+/g, ' ').trim();
+            const utterance = new SpeechSynthesisUtterance(cleanText);
+            utterance.rate = 1.0; utterance.pitch = 0.85;
+            if (availableVoices.length > 0) {
+                let maleVoice = availableVoices.find(v => v.name.includes('Male') || v.name.includes('David') || v.name.includes('Daniel') || v.name.includes('Alex') || v.name.includes('UK English'));
+                if (!maleVoice) maleVoice = availableVoices.find(v => v.lang === 'en-US' || v.lang === 'en-GB');
+                if (maleVoice) utterance.voice = maleVoice;
+            }
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function toggleVoice() {
+            voiceEnabled = !voiceEnabled;
+            const btn = document.getElementById('voice-toggle');
+            btn.innerText = voiceEnabled ? '🔊' : '🔇';
+            if (voiceEnabled) { btn.classList.add('on'); } else { btn.classList.remove('on'); window.speechSynthesis.cancel(); }
+        }
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false; recognition.lang = 'en-US'; recognition.interimResults = false;
+            recognition.onstart = function() { document.getElementById('mic-btn').classList.add('listening'); document.getElementById('user-input').placeholder = "Listening..."; };
+            recognition.onresult = function(event) { document.getElementById('user-input').value = event.results[0][0].transcript; sendMessage(); };
+            recognition.onend = function() { document.getElementById('mic-btn').classList.remove('listening'); document.getElementById('user-input').placeholder = "Ask Alex..."; };
+        }
+        function startListening() { if (recognition) { recognition.start(); } else { alert("Voice input not supported."); } }
+
+        function switchMainTab(tabName, btn) {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('chart-tab').style.display = 'none';
+            document.getElementById('news-tab').style.display = 'none';
+            document.getElementById('asset-switcher').style.display = 'none';
+
+            if (tabName === 'chart') {
+                document.getElementById('chart-tab').style.display = 'flex';
+                document.getElementById('asset-switcher').style.display = 'flex';
+                setTimeout(() => { initTradingView(activeChartSymbol); }, 100);
+            } else if (tabName === 'news') {
+                document.getElementById('news-tab').style.display = 'flex';
+                fetchNewsData();
+                if(newsInterval) clearInterval(newsInterval);
+                newsInterval = setInterval(fetchNewsData, 60000); 
+            }
+        }
+
+        function switchNewsTab(type, btn) {
+            document.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            if (type === 'ff') {
+                document.getElementById('ff-calendar-container').style.display = 'block';
+                document.getElementById('world-news-container').style.display = 'none';
+            } else {
+                document.getElementById('ff-calendar-container').style.display = 'none';
+                document.getElementById('world-news-container').style.display = 'block';
+            }
+        }
+
+        function getDayLabel(dateObj) {
+            const today = new Date();
+            const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+            const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
+            const d = new Date(dateObj);
+            
+            if (d.getDate() === today.getDate() && d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear()) return "TODAY";
+            if (d.getDate() === yesterday.getDate() && d.getMonth() === yesterday.getMonth() && d.getFullYear() === yesterday.getFullYear()) return "YESTERDAY";
+            if (d.getDate() === tomorrow.getDate() && d.getMonth() === tomorrow.getMonth() && d.getFullYear() === tomorrow.getFullYear()) return "TOMORROW";
+            
+            return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }).toUpperCase();
+        }
+
+        function formatTime(dateObj) { return dateObj.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }); }
+
+        function renderGroupedData(items, containerId, isCalendar) {
+            let groupedData = {};
+            items.forEach(item => {
+                const evDate = new Date(item.rawDate);
+                const dateKey = evDate.getFullYear() + '-' + (evDate.getMonth()+1) + '-' + evDate.getDate(); 
+                
+                if (!groupedData[dateKey]) {
+                    groupedData[dateKey] = { label: getDayLabel(evDate), items: [] };
+                }
+                groupedData[dateKey].items.push({ ...item, dateObj: evDate });
+            });
+
+            const sortedKeys = Object.keys(groupedData).sort((a, b) => {
+                const labelA = groupedData[a].label;
+                const labelB = groupedData[b].label;
+                const priority = { "TODAY": 1, "TOMORROW": 2, "YESTERDAY": 3 };
+                let pA = priority[labelA] || 99;
+                let pB = priority[labelB] || 99;
+                if (pA !== pB) return pA - pB; 
+                return new Date(groupedData[a].items[0].dateObj) - new Date(groupedData[b].items[0].dateObj); 
+            });
+
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+
+            if (sortedKeys.length === 0) { container.innerHTML = '<p style="color:var(--muted); text-align:center; padding:20px;">No events found.</p>'; return; }
+
+            sortedKeys.forEach(key => {
+                const group = groupedData[key];
+                group.items.sort((a, b) => a.dateObj - b.dateObj);
+                let html = `<div class="day-section"><div class="day-header">${group.label}</div>`;
+
+                group.items.forEach(item => {
+                    let impactClass = '';
+                    let extraHtml = '';
+                    let currencyText = '-';
+                    let fCast = '-';
+                    let prev = '-';
+
+                    if (isCalendar) {
+                        if (item.impact === 'High') impactClass = 'impact-high';
+                        else if (item.impact === 'Medium') impactClass = 'impact-medium';
+                        else impactClass = 'impact-low';
+                        
+                        currencyText = (item.currency && item.currency !== "undefined") ? item.currency : (item.country || "USD");
+                        fCast = (item.forecast && item.forecast !== "undefined") ? item.forecast : "-";
+                        prev = (item.previous && item.previous !== "undefined") ? item.previous : "-";
+
+                        extraHtml = `<div class="news-meta"><span>Forecast: ${fCast}</span><span>Previous: ${prev}</span></div>`;
+                    } else { impactClass = 'impact-low'; }
+
+                    let titleHtml = isCalendar ? `${item.title}` : `<a href="${item.link}" target="_blank" class="news-link">${item.title}</a>`;
+
+                    html += `
+                        <div class="news-card">
+                            <div class="news-time">${formatTime(item.dateObj)}</div>
+                            ${isCalendar ? `<div class="impact-indicator ${impactClass}"></div>` : ''}
+                            <div class="news-content">
+                                ${isCalendar ? `<span class="news-currency">${currencyText}</span>` : ''}
+                                <span class="news-title">${titleHtml}</span>
+                                ${extraHtml}
+                            </div>
+                        </div>`;
+                });
+                html += `</div>`;
+                container.innerHTML += html;
+            });
+        }
+
+        async function fetchNewsData() {
+            try {
+                const res = await fetch('/api/news');
+                const data = await res.json();
+                renderGroupedData(data.calendar, 'ff-calendar-container', true);
+                renderGroupedData(data.news, 'world-news-container', false);
+            } catch (e) {}
+        }
+
+        function initTradingView(symbol) {
+            document.getElementById('tv_chart_container').innerHTML = ''; 
+            tvWidget = new TradingView.widget({
+                "autosize": true, "symbol": symbol, "interval": "60", "timezone": "Etc/UTC", "theme": "dark", "style": "1", "locale": "en",
+                "toolbar_bg": "#131722", "enable_publishing": false, "withdateranges": true, "hide_side_toolbar": false, "allow_symbol_change": true,
+                "container_id": "tv_chart_container", "studies": ["RSI@tv-basicstudies"]
+            });
+        }
+
+        function loadChart(symbol, btn) {
+            document.querySelectorAll('.asset-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active'); activeChartSymbol = symbol; initTradingView(symbol);
+        }
+
+        async function fetchMarketData() {
+            try {
+                const res = await fetch('/api/market-data');
+                const data = await res.json();
+                let html = '';
+                for (let i = 0; i < 2; i++) { 
+                    for (const [sym, info] of Object.entries(data)) {
+                        const isUp = info.change >= 0;
+                        html += `<div class="ticker-item"><span class="ticker-symbol">${sym}</span><span>${info.price.toFixed(2)}</span><span class="${isUp ? 'up' : 'down'}">${isUp?'+':''}${info.change.toFixed(2)}%</span></div>`;
+                    }
+                }
+                document.getElementById('ticker-content').innerHTML = html;
+            } catch (e) {}
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('user-input');
+            const msg = input.value.trim();
+            if (!msg) return;
+            appendMessage(msg, 'user-msg');
+            input.value = '';
+            const loading = document.createElement('div');
+            loading.className = 'message ai-msg'; loading.id = 'loading';
+            loading.innerText = 'Alex is analyzing live data... 📡';
+            document.getElementById('chat-container').appendChild(loading);
+            document.getElementById('chat-container').scrollTop = 99999;
+
+            try {
+                const res = await fetch('/api/chat', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg, symbol: activeChartSymbol })
+                });
+                const data = await res.json();
+                document.getElementById('loading').remove();
+                appendMessage(data.reply, 'ai-msg');
+                speak(data.reply); 
+            } catch (e) {
+                document.getElementById('loading').remove();
+                appendMessage("❌ Error connecting to server.", 'ai-msg');
+            }
+        }
+
+        function appendMessage(text, className) {
+            const div = document.createElement('div');
+            div.className = `message ${className}`;
+            div.innerHTML = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            document.getElementById('chat-container').appendChild(div);
+            document.getElementById('chat-container').scrollTop = 99999;
+        }
+
+        function handleKeyPress(e) { if (e.key === 'Enter') sendMessage(); }
+    </script>
+</body>
+</html>
